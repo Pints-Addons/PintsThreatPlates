@@ -125,6 +125,21 @@ local function IsPlayerUnit(u)
 	if g then return g:sub(1, 7) == "Player-" end
 	return false
 end
+-- a player's class (CLASS file name). WoW Forever can hide UnitClass for players of the other faction; then the class
+-- comes from their id (GetPlayerInfoByGUID) or UnitClassBase, whichever the game will still answer
+local function ClassOf(u)
+	local _, cls = UnitClass(u)
+	if Known(cls) and RAID_CLASS_COLORS[cls] then return cls end
+	local g = Known(UnitGUID(u))
+	if g and GetPlayerInfoByGUID then
+		local ok, _, c2 = pcall(GetPlayerInfoByGUID, g)
+		if ok and Known(c2) and RAID_CLASS_COLORS[c2] then return c2 end
+	end
+	if UnitClassBase then
+		local ok, c3 = pcall(UnitClassBase, u)
+		if ok and Known(c3) and RAID_CLASS_COLORS[c3] then return c3 end
+	end
+end
 -- UnitDetailedThreatSituation, with anything the game hides treated as "no information"
 local function Threat(a, b)
 	local tanking, status, scaled, raw, value = UnitDetailedThreatSituation(a, b)
@@ -193,8 +208,8 @@ local function ReactionColor(unit)
 		local mine = UnitFactionGroup("player")
 		if fac == "Alliance" and mine ~= "Alliance" then return AllianceBlue() end
 		if fac == "Horde" and mine ~= "Horde" then return HordeRed() end
-		local _, cls = UnitClass(unit)
-		local c = Known(cls) and RAID_CLASS_COLORS[cls]
+		local cls = ClassOf(unit)
+		local c = cls and RAID_CLASS_COLORS[cls]
 		if c then return c.r, c.g, c.b end
 	end
 	local r = Known(UnitReaction(unit, "player")) or 2
@@ -592,15 +607,15 @@ local function Setup(f)
 	SetName(f)
 	f.faction:Hide(); f.classIcon:Hide(); f.name:SetFontObject("PintsPlatesName")
 	if IsPlayerUnit(u) then
-		local _, cls = UnitClass(u)
-		local c = Known(cls) and RAID_CLASS_COLORS[cls]
+		local cls = ClassOf(u)
+		local c = cls and RAID_CLASS_COLORS[cls]
 		if c then f.name:SetTextColor(c.r, c.g, c.b) else f.name:SetTextColor(1, 1, 1) end
 		local fac = Known(UnitFactionGroup(u))
 		local mine = UnitFactionGroup("player")
 		if (fac == "Alliance" or fac == "Horde") and fac ~= mine then
 			f.faction:SetTexture("Interface\\TargetingFrame\\UI-PVP-" .. fac); f.faction:SetTexCoord(0, 0.62, 0, 0.62); f.faction:Show()
 			f.name:SetFontObject("PintsPlatesEnemyName")
-			local tc = Known(cls) and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls]
+			local tc = cls and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls]
 			if tc then
 				f.classIcon:SetTexture("Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES")
 				f.classIcon:SetTexCoord(tc[1], tc[2], tc[3], tc[4]); f.classIcon:Show()
@@ -1333,6 +1348,16 @@ SlashCmdList.PINTSPLATES = function(msg)
 		local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit("target")
 		local rt = plate and BlizzMark(plate)
 		Print("Blizzard's marker on the target's plate: " .. (rt and ((rt.GetName and rt:GetName()) or "found") or (plate and "not found" or "no plate (is it on screen?)")))
+		return
+	elseif msg == "class" then
+		-- what the game tells add-ons about your target's class (for checking the name colours)
+		local function S(v) return (IsSecret(v) and "hidden") or tostring(v) end
+		local _, a = UnitClass("target")
+		local g = UnitGUID("target")
+		local b = Known(g) and GetPlayerInfoByGUID and select(3, pcall(GetPlayerInfoByGUID, g))
+		local ok, c = false, nil
+		if UnitClassBase then ok, c = pcall(UnitClassBase, "target") end
+		Print(("target class - UnitClass %s, from its id %s, UnitClassBase %s; we use %s"):format(S(a), S(b), ok and S(c) or "n/a", tostring(ClassOf("target"))))
 		return
 	elseif msg == "threat" then
 		-- what the game tells add-ons about your target's threat (for checking the colours)

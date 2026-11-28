@@ -1,5 +1,10 @@
 Pint's Threat Plates - Changelog
 
+v1.3.15
+- WoW Forever: players of the other faction get their class colour on the name again (and the class icon). The game
+  stopped telling add-ons their class the usual way; it's now read from the player's id instead. /pn class shows what
+  the game gives for your target.
+
 v1.3.13
 - Judgement of Wisdom and Judgement of Light on a mob - anyone's, not only yours - show as a small icon at the right
   end of its health bar, so you can see when a paladin in the group has one up. Also on WoW Forever, in a fight.

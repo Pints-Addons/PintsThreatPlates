@@ -21,7 +21,7 @@ local DEFAULTS = {
 	tank = "auto", tankFlip = false, steps = 10,
 	width = 150, height = 20, nameSize = 12, textSize = 10,
 	showName = true, showLevel = true, healthText = "both", showThreat = true, showArrows = true, showMarks = true, targetEdge = true, targetScale = 1.25, showQuest = true, showDebuffs = true, showCast = true, friendly = false, firstName = false,
-	stack = true, ownStack = false, onScreen = true, spacing = 1.1, range = 41,
+	classBars = true, stack = true, ownStack = false, onScreen = true, spacing = 1.1, range = 41,
 	minimap = {},
 }
 local db
@@ -139,7 +139,28 @@ local function ClassOf(u)
 		local ok, c3 = pcall(UnitClassBase, u)
 		if ok and Known(c3) and RAID_CLASS_COLORS[c3] then return c3 end
 	end
+	-- in a battleground the game hides all of those for the other side: the scoreboard still lists everyone's class
+	local n = PP.bgClass and Known(GetUnitName and GetUnitName(u, true) or UnitName(u))
+	if n then return PP.bgClass[n] or PP.bgClass[(n:gsub("%-.*$", ""))] end
 end
+-- the battleground scoreboard: name -> class, kept fresh while you're in one
+PP.bgClass = {}
+local function ReadScoreboard()
+	if not (GetNumBattlefieldScores and GetBattlefieldScore) then return 0 end
+	local n = 0
+	for i = 1, (GetNumBattlefieldScores() or 0) do
+		local r = { pcall(GetBattlefieldScore, i) }
+		local name = r[1] and r[2]
+		-- (the class's file name - "WARRIOR" - is one of the later values; which one moved between versions, so look for it)
+		local cls
+		for k = 3, #r do local v = r[k]; if type(v) == "string" and not IsSecret(v) and RAID_CLASS_COLORS[v] then cls = v; break end end
+		if type(name) == "string" and not IsSecret(name) and cls then
+			PP.bgClass[name] = cls; PP.bgClass[(name:gsub("%-.*$", ""))] = cls; n = n + 1
+		end
+	end
+	return n
+end
+PP.ReadScoreboard = ReadScoreboard
 -- UnitDetailedThreatSituation, with anything the game hides treated as "no information"
 local function Threat(a, b)
 	local tanking, status, scaled, raw, value = UnitDetailedThreatSituation(a, b)
@@ -203,7 +224,14 @@ local function AllianceBlue() return 0.08, 0.26, 0.72 end
 local function HordeRed() return 0.72, 0.04, 0.04 end
 local function ReactionColor(unit)
 	if IsPlayerUnit(unit) then
-		-- players of the other faction: the bar in their faction's colour; their name keeps the class colour
+		-- players: the bar in their class colour, so you can tell at a glance what you're about to fight (the faction crest
+		-- beside the name says which side). /pn classbars turns it back to faction colours.
+		if db.classBars ~= false then
+			local cls = ClassOf(unit)
+			local c = cls and RAID_CLASS_COLORS[cls]
+			if c then return c.r, c.g, c.b end
+		end
+		-- (class not known yet, or class bars off: the bar in their faction's colour)
 		local fac = Known(UnitFactionGroup(unit))
 		local mine = UnitFactionGroup("player")
 		if fac == "Alliance" and mine ~= "Alliance" then return AllianceBlue() end
@@ -1339,6 +1367,12 @@ SLASH_PINTSPLATES2 = "/pintsplates"
 SLASH_PINTSPLATES3 = "/threatplates"
 SlashCmdList.PINTSPLATES = function(msg)
 	msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	if msg == "classbars" then
+		db.classBars = (db.classBars == false)
+		Print(db.classBars and "players' bars in their class colour." or "players' bars in their faction's colour.")
+		for _, f in pairs(active) do pcall(Refresh, f) end
+		return
+	end
 	if msg == "mark" then
 		-- what the game tells add-ons about your target's raid marker (for checking the marker icons)
 		local idx = GetRaidTargetIndex("target")
@@ -1518,4 +1552,28 @@ do
 		elseif btn then btn:SetShown(not store.hide) end
 		Print("minimap button " .. (store.hide and "hidden - /pn minimap to bring it back." or "shown."))
 	end
+end
+
+---------------------------------------------------------------- battlegrounds: classes from the scoreboard
+-- (the other side's class is hidden from add-ons there; the scoreboard isn't. Asked for every 10 seconds while you're in
+-- a battleground; when it brings in someone new, the plates on screen are drawn again with their class colour and icon)
+do
+	local bg = CreateFrame("Frame")
+	local known = 0
+	pcall(bg.RegisterEvent, bg, "UPDATE_BATTLEFIELD_SCORE")
+	bg:RegisterEvent("PLAYER_ENTERING_WORLD")
+	local function InBG() local _, t = IsInInstance(); return t == "pvp" end
+	bg:SetScript("OnEvent", function(_, e)
+		if e == "PLAYER_ENTERING_WORLD" then
+			wipe(PP.bgClass); known = 0
+			if InBG() and RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
+			return
+		end
+		local n = ReadScoreboard()
+		if n > known then
+			known = n
+			for _, f in pairs(active) do pcall(Setup, f); pcall(Refresh, f) end
+		end
+	end)
+	C_Timer.NewTicker(10, function() if InBG() and RequestBattlefieldScoreData then RequestBattlefieldScoreData() end end)
 end

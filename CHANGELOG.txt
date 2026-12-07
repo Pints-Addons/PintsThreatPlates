@@ -1,5 +1,9 @@
 Pint's Threat Plates - Changelog
 
+v1.3.17
+- Friendly NPCs (guards, marshals, totems) get a blue health bar instead of green, so it doesn't get lost among the
+  green names over it. Friendly players stay green. Both colours can be changed in the options (Friendly, Friendly NPC).
+
 v1.3.16
 - Battlegrounds: the other side's class colour and class icon on their plates. The game hides their class from add-ons
   there, so it's read from the battleground scoreboard (asked for every 10 seconds while you're in one).

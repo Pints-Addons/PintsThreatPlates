@@ -16,6 +16,7 @@ local DEFAULT_COLORS = {
 	low = { 0.10, 0.80, 0.10 }, mid = { 1.00, 0.85, 0.10 }, high = { 0.90, 0.10, 0.10 },
 	safe = { 0.50, 0.03, 0.03 }, warn = { 1.00, 0.85, 0.10 }, lost = { 1.00, 0.50, 0.00 },
 	hostile = { 0.70, 0.22, 0.22 }, neutral = { 0.85, 0.75, 0.15 }, tapped = { 0.50, 0.50, 0.50 },
+	friendly = { 0.20, 0.80, 0.20 }, friendlyNpc = { 0.25, 0.55, 1.00 },
 }
 local DEFAULTS = {
 	tank = "auto", tankFlip = false, steps = 10,
@@ -548,7 +549,11 @@ local function Refresh(f)
 		local tanking, status, scaled = UnitDetailedThreatSituation("player", u)
 		if IsSecret(tanking) or IsSecret(scaled) then hidden = { tanking, scaled } end
 	end
-	if f.friendly then r, g, b = 0.2, 0.8, 0.2                 -- friendly: always green
+	-- friendly: players green, NPCs blue (green NPC bars got lost among the green names over them - guards, marshals,
+	-- totems in a battleground)
+	if f.friendly then
+		local isPlayer = Known(UnitIsPlayer(u))
+		r, g, b = unpack(C(isPlayer and "friendly" or "friendlyNpc"))
 	elseif not r then r, g, b = ReactionColor(u) end
 	f.hp:SetStatusBarColor(r, g, b)
 	if hidden then
@@ -1305,7 +1310,7 @@ function PP.ToggleOptions()
 		Check(opt, L, -422, "Your debuffs above the name", "showDebuffs", "Icons for your own debuffs on each mob, in a row above its name.")
 		Check(opt, L + 200, -422, "Cast bar", "showCast", "The mob's cast bar, under its health bar.")
 		Check(opt, L + 300, -422, "Judgements", "showJudgement", "A paladin's Judgement of Wisdom or Light on a mob (anyone's, not just yours): a small icon at the end of its health bar.")
-		Check(opt, L, -444, "Friendly plates (green)", "friendly", "Players and others on your side get these plates too, with a green health bar, instead of the game's own. Turn on friendly nameplates in game (Shift-V) to see them.")
+		Check(opt, L, -444, "Friendly plates", "friendly", "Players and others on your side get these plates too, with a green health bar (blue for NPCs), instead of the game's own. Turn on friendly nameplates in game (Shift-V) to see them.")
 		Check(opt, L + 200, -444, "First names only", "firstName", "Leave off WoW Forever's second names (\"Pint\" instead of \"Pint Sunders\").")
 		Choice(opt, L, -122, "Health text", "healthText", { { "both", "1234/1234 | 56%" }, { "numbers", "1234/1234" }, { "percent", "56%" }, { "none", "Nothing" } })
 
@@ -1341,8 +1346,9 @@ function PP.ToggleOptions()
 
 		local s3 = opt:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); s3:SetPoint("TOPLEFT", X, -284); s3:SetText("Before a fight")
 		Swatch(opt, X, -302, "Hostile", "hostile"); Swatch(opt, X + 90, -302, "Neutral", "neutral"); Swatch(opt, X + 180, -302, "Tapped", "tapped")
+		Swatch(opt, X, -326, "Friendly", "friendly"); Swatch(opt, X + 90, -326, "Friendly NPC", "friendlyNpc")
 
-		local reset = CreateFrame("Button", nil, opt, "UIPanelButtonTemplate"); reset:SetSize(130, 22); reset:SetPoint("TOPLEFT", X, -336)
+		local reset = CreateFrame("Button", nil, opt, "UIPanelButtonTemplate"); reset:SetSize(130, 22); reset:SetPoint("TOPLEFT", X, -358)
 		reset:SetText("Default colours"); reset:SetScript("OnClick", function() db.colors = {}; Changed() end)
 		local all = CreateFrame("Button", nil, opt, "UIPanelButtonTemplate"); all:SetSize(130, 22); all:SetPoint("LEFT", reset, "RIGHT", 6, 0)
 		all:SetText("Reset everything")
@@ -1350,7 +1356,7 @@ function PP.ToggleOptions()
 			for k, v in pairs(DEFAULTS) do if type(v) ~= "table" then db[k] = v end end
 			db.colors = {}; Changed()
 		end)
-		opt.tp = CreateFrame("Button", nil, opt, "UIPanelButtonTemplate"); opt.tp:SetSize(266, 22); opt.tp:SetPoint("TOPLEFT", X, -366)
+		opt.tp = CreateFrame("Button", nil, opt, "UIPanelButtonTemplate"); opt.tp:SetSize(266, 22); opt.tp:SetPoint("TOPLEFT", X, -388)
 		opt.tp:SetText("Switch off TidyPlates Threat Plates"); opt.tp:SetScript("OnClick", function() PP.OffThreatPlates() end)
 
 		local foot = opt:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); foot:SetPoint("BOTTOM", 0, 14)
